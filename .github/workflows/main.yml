@@ -1,0 +1,69 @@
+name: Build APK Release
+
+on:
+  push:
+    branches:
+      - main
+      - master
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '18'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm install --legacy-peer-deps
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Create Android directory
+        run: npx expo prebuild -p android --clean --non-interactive
+
+      - name: Fix Gradle version
+        run: |
+          cd android
+          sed -i 's/gradle-9.3.1/gradle-8.7/g' gradle/wrapper/gradle-wrapper.properties
+          echo "org.gradle.java.installations.auto-download=false" >> gradle.properties
+
+      - name: Build APK
+        run: |
+          cd android
+          ./gradlew assembleRelease
+
+      - name: Upload APK to artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: balcao-seguro-release
+          path: android/app/build/outputs/apk/release/app-release.apk
+          retention-days: 30
+
+      - name: Create Release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v1
+        with:
+          files: android/app/build/outputs/apk/release/app-release.apk
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Upload to Play Store (optional)
+        if: false  # Desabilitar até ter credenciais configuradas
+        run: |
+          echo "Configure credenciais da Play Store em GitHub Secrets"
+          # Adicionar step de upload quando credenciais estiverem prontas
